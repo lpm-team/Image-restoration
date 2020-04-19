@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+import os, argparse, warnings
+warnings.filterwarnings('ignore') # disable annoying numpy deprecation messages
+
+try:
+    import numpy as np
+    import stl
+except ImportError:
+    msg=('\nFATAL ERROR: Could not find numpy or numpy-stl python modules.'
+         '\nUse \'pip3 install --upgrade -r requirements.txt\' to install them.'
+         '\n')
+    print(msg)
+    raise
+    
+units_to_factor = {
+    'm': 1e-0,
+   'mm': 1e-3,
+   'um': 1e-6,
+   'nm': 1e-9,
+   'pm': 1e-12,
+}
+
+def compute_surface(mesh):
+    surface = 0.0
+    for triangle in mesh.vectors:
+        X0,X1,X2 = triangle
+        u, v = X1-X0, X2-X0
+        w = np.cross(u, v)
+        surface += np.sqrt(np.dot(w, w)) / 2.0
+    return surface
+
+def compute_volume(mesh):
+    volume = 0.0
+    for triangle in mesh.vectors:
+        X0,X1,X2 = triangle
+        volume += np.dot(X0, np.cross(X1, X2)) / 6.0
+    return volume
+
+def compute_surface_fast(mesh):
+    Vt = mesh.vectors
+    U = Vt[:,1]-Vt[:,0]
+    V = Vt[:,2]-Vt[:,0]
+    W = np.cross(U,V)
+    S = np.sum(np.sqrt(np.sum(W*W, axis=1))) / 2.0
+    return S
+
+def compute_volume_fast(mesh):
+    Vt = mesh.vectors
+    V = np.sum(Vt[:,0]*np.cross(Vt[:,1], Vt[:,2])) / 6.0
+    return V
+
+def compute_mesh_statistics(args):
+    mesh = args.mesh
+    shape = mesh.vectors.shape
+    pts = mesh.vectors.reshape(shape[0]*shape[1], shape[2])
+    
+    pmin = np.min(pts, axis=0) * args.factor
+    pmax = np.max(pts, axis=0) * args.factor
+    L = pmax - pmin
+
+    S = compute_surface_fast(mesh) * (args.factor**2)
+    V = compute_volume_fast(mesh)  * (args.factor**3)
+
+    print ('''
+    Mesh '{}' statistics (units={}, factor={}):
+     pmin: {}
+     pmax: {}
+     L:    {}
+
+     S:    {} {u}^2
+     V:    {} {u}^3
+     S/V:  {} {u}^-1
+    '''.format(fname, args.units, args.factor,
+        pmin, pmax, L, S, V, S/V, u=args.units))
+
+
+if __name__ == "__main__":
+    description='Compute simple STL mesh statistics.'
+    epilog=''
+
+    parser = argparse.ArgumentParser(prog='stl_stats',
+            description=description, epilog=epilog)
+
+    parser.add_argument(type=str, dest='file_name', 
+            help='Path to the stl mesh.')
+    parser.add_argument('-u', type=str, dest='units', default='m',
+            help=('Apply a multiplicative factor to distance, surface and '
+                  'volume information. Available factors are: '
+                  'm(1e-0), mm (1e-3), um (1e-6), nm (1e-9), pm (1e-12) or '
+                  'a custom floating point expression. '
+                  'Defaults to base stl mesh units (no scaling).'))
+    
+    args = parser.parse_args()
+    
+    if not os.path.exists(args.file_name):
+        msg='File \'{}\' does not exist.'.format(args.file_name)
+        parser.error(msg)
+
+    try:
+        args.mesh = stl.mesh.Mesh.from_file(args.file_name)
+    except:
+        msg='Could not load stl mesh file \'{}\'.'
+        msg=msg.format(args.file_name)
+        parser.error(msg)
+
+    if args.units in units_to_factor:
+        args.factor = units_to_factor[args.units]
+    else:
+        try:
+            args.factor = float(args.units)
+            args.units = 'custom'
+        except ValueError:
+            msg='Could not convert custom factor \'{}\' to float.'
+            msg=msg.format(args.units)
+            parser.error(msg)
+
+    compute_mesh_statistics(args)
