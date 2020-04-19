@@ -76,9 +76,11 @@ def compute_mesh_statistics(args):
 
 if __name__ == "__main__":
     description='Compute simple STL mesh statistics.'
-    epilog=''
+    epilog=('The mesh volume is computed from this reference: '
+    '\'Efficient feature extraction for 2D/3D objects in mesh representation\' by '
+    'Cha Zhang and Tsuhan Chen.')
 
-    parser = argparse.ArgumentParser(prog='stl_stats',
+    parser = argparse.ArgumentParser(prog='stl_statistics',
             description=description, epilog=epilog)
 
     parser.add_argument(type=str, dest='file_name', 
